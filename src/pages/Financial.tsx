@@ -1971,69 +1971,6 @@ export const Financial: React.FC = () => {
               </select>
             </div>
 
-            {/* Opção de Classificação (Ordenação do Relatório) */}
-            <div className="flex items-center space-x-1.5">
-              <ArrowUpDown className="w-3.5 h-3.5 text-gray-400" />
-              <span className="text-xs text-gray-500 font-medium">Classificar:</span>
-              {activeTab === 'entradas' ? (
-                <>
-                  <select
-                    value={entrySortField}
-                    onChange={(e) => setEntrySortField(e.target.value as EntrySortField)}
-                    className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800 focus:ring-1 focus:ring-[#C5A059]"
-                  >
-                    <option value="competencia">Competência</option>
-                    <option value="cliente">Cliente</option>
-                    <option value="conta_contabil">Conta Contábil</option>
-                    <option value="valor">Valor</option>
-                    <option value="status">Status</option>
-                    <option value="data_recebimento">Data Recebimento</option>
-                    <option value="banco">Banco</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setEntrySortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-                    title={entrySortDirection === 'asc' ? 'Ordem crescente (clique para inverter)' : 'Ordem decrescente (clique para inverter)'}
-                    className="p-1.5 rounded-lg border border-gray-200 hover:border-[#C5A059] bg-white hover:bg-amber-50 text-gray-600 hover:text-[#A67C2E] transition-colors cursor-pointer"
-                  >
-                    {entrySortDirection === 'asc' ? (
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <select
-                    value={expenseSortField}
-                    onChange={(e) => setExpenseSortField(e.target.value as ExpenseSortField)}
-                    className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800 focus:ring-1 focus:ring-[#C5A059]"
-                  >
-                    <option value="data_pagamento_previsao">Data Pagamento</option>
-                    <option value="competencia">Competência</option>
-                    <option value="descricao_pagamento">Descrição</option>
-                    <option value="conta_contabil">Conta Contábil</option>
-                    <option value="valor">Valor</option>
-                    <option value="status">Status</option>
-                    <option value="banco">Banco</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setExpenseSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
-                    title={expenseSortDirection === 'asc' ? 'Ordem crescente (clique para inverter)' : 'Ordem decrescente (clique para inverter)'}
-                    className="p-1.5 rounded-lg border border-gray-200 hover:border-[#C5A059] bg-white hover:bg-amber-50 text-gray-600 hover:text-[#A67C2E] transition-colors cursor-pointer"
-                  >
-                    {expenseSortDirection === 'asc' ? (
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                </>
-              )}
-            </div>
-
             {/* Filtro Status (para Saídas) */}
             {activeTab === 'saidas' && (
               <div className="flex items-center space-x-1.5">
