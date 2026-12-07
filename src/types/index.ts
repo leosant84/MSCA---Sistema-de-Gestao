@@ -137,6 +137,7 @@ export interface FinancialEntry {
   client?: {
     id: string;
     razao_social: string;
+    status?: string | null;
   } | null;
 }
 

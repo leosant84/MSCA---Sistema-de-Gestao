@@ -23,7 +23,10 @@ import {
   CalendarDays,
   ArrowDownLeft,
   FileSpreadsheet,
-  FolderTree
+  FolderTree,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from 'lucide-react';
 import { parseCompetencia, formatCompetencia, isEntryOverdue } from '../utils/competencia';
 import { supabase } from '../lib/supabase';
@@ -64,7 +67,36 @@ export const Financial: React.FC = () => {
   const [bancoFilter, setBancoFilter] = useState<string>('Todos');
   const [statusFilter, setStatusFilter] = useState<string>('Todos');
   const [clientFilter, setClientFilter] = useState<string>('Todos');
+  const [entryContaContabilFilter, setEntryContaContabilFilter] = useState<string>('Todas');
   const [contaContabilFilter, setContaContabilFilter] = useState<string>('Todas');
+
+  // Classificação (Ordenação) das Tabelas / Relatórios
+  type EntrySortField = 'competencia' | 'cliente' | 'conta_contabil' | 'valor' | 'status' | 'data_recebimento' | 'banco';
+  type ExpenseSortField = 'data_pagamento_previsao' | 'competencia' | 'descricao_pagamento' | 'conta_contabil' | 'valor' | 'status' | 'banco';
+
+  const [entrySortField, setEntrySortField] = useState<EntrySortField>('competencia');
+  const [entrySortDirection, setEntrySortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const [expenseSortField, setExpenseSortField] = useState<ExpenseSortField>('data_pagamento_previsao');
+  const [expenseSortDirection, setExpenseSortDirection] = useState<'asc' | 'desc'>('asc');
+
+  const handleEntrySort = (field: EntrySortField) => {
+    if (entrySortField === field) {
+      setEntrySortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setEntrySortField(field);
+      setEntrySortDirection('asc');
+    }
+  };
+
+  const handleExpenseSort = (field: ExpenseSortField) => {
+    if (expenseSortField === field) {
+      setExpenseSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setExpenseSortField(field);
+      setExpenseSortDirection('asc');
+    }
+  };
 
   // Filtro de Mês e Ano específico para os Cards de Resumo e Distribuição de Gastos
   const [cardMonth, setCardMonth] = useState<number>(() => new Date().getMonth());
@@ -110,7 +142,8 @@ export const Financial: React.FC = () => {
             *,
             client:client_id (
               id,
-              razao_social
+              razao_social,
+              status
             )
           `)
           .order('competencia', { ascending: false })
@@ -216,6 +249,16 @@ export const Financial: React.FC = () => {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [expenses]);
 
+  // Lista de contas contábeis para o filtro de Entradas
+  const availableEntryContas = useMemo(() => {
+    const set = new Set<string>();
+    entries.forEach((en) => {
+      const c = (en.conta_contabil || '').trim();
+      if (c) set.add(c);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [entries]);
+
   // Lista de contas contábeis para o filtro de Saídas
   const availableExpenseContas = useMemo(() => {
     const set = new Set<string>();
@@ -294,6 +337,14 @@ export const Financial: React.FC = () => {
           }
         }
 
+        // Filtro Conta Contábil (Entradas)
+        let matchConta = true;
+        if (entryContaContabilFilter !== 'Todas') {
+          const entryConta = (e.conta_contabil || '').trim().toLowerCase();
+          const filterConta = entryContaContabilFilter.trim().toLowerCase();
+          matchConta = entryConta === filterConta;
+        }
+
         // Filtro por Pill rápida de status (ou select)
         let matchStatus = true;
         if (entryViewFilter !== 'TODOS') {
@@ -302,22 +353,76 @@ export const Financial: React.FC = () => {
           matchStatus = e.status === statusFilter;
         }
 
-        return matchClient && matchYear && matchComp && matchBanco && matchStatus;
+        return matchClient && matchYear && matchComp && matchBanco && matchConta && matchStatus;
       })
       .sort((a, b) => {
-        // Ordenação crescente por competência (ano e mês)
+        const dir = entrySortDirection === 'asc' ? 1 : -1;
+        let cmp = 0;
+
+        switch (entrySortField) {
+          case 'competencia': {
+            const compA = parseCompetencia(a.competencia || '');
+            const compB = parseCompetencia(b.competencia || '');
+            cmp = (compA.year * 100 + compA.month) - (compB.year * 100 + compB.month);
+            break;
+          }
+          case 'cliente': {
+            const nameA = a.client?.razao_social || a.cliente_nome_avulso || '';
+            const nameB = b.client?.razao_social || b.cliente_nome_avulso || '';
+            cmp = nameA.localeCompare(nameB, 'pt-BR');
+            break;
+          }
+          case 'conta_contabil': {
+            cmp = (a.conta_contabil || '').localeCompare(b.conta_contabil || '', 'pt-BR');
+            break;
+          }
+          case 'valor': {
+            cmp = Number(a.valor || 0) - Number(b.valor || 0);
+            break;
+          }
+          case 'status': {
+            cmp = (a.status || '').localeCompare(b.status || '', 'pt-BR');
+            break;
+          }
+          case 'data_recebimento': {
+            const dA = a.data_recebimento || (entrySortDirection === 'asc' ? '9999-99-99' : '0000-00-00');
+            const dB = b.data_recebimento || (entrySortDirection === 'asc' ? '9999-99-99' : '0000-00-00');
+            cmp = dA.localeCompare(dB);
+            break;
+          }
+          case 'banco': {
+            const bA = formatBanco(a.banco) || '';
+            const bB = formatBanco(b.banco) || '';
+            cmp = bA.localeCompare(bB, 'pt-BR');
+            break;
+          }
+        }
+
+        if (cmp !== 0) return cmp * dir;
+
+        // Desempate padrão por competência e nome do cliente
         const compA = parseCompetencia(a.competencia || '');
         const compB = parseCompetencia(b.competencia || '');
         const keyA = compA.year * 100 + compA.month;
         const keyB = compB.year * 100 + compB.month;
         if (keyA !== keyB) return keyA - keyB;
 
-        // Desempate por nome do cliente
         const nameA = a.client?.razao_social || a.cliente_nome_avulso || '';
         const nameB = b.client?.razao_social || b.cliente_nome_avulso || '';
         return nameA.localeCompare(nameB, 'pt-BR');
       });
-  }, [entries, entryViewFilter, selectedYear, selectedCompetencias, bancoFilter, clientFilter, statusFilter]);
+  }, [
+    entries,
+    entryViewFilter,
+    selectedYear,
+    selectedCompetencias,
+    bancoFilter,
+    clientFilter,
+    entryContaContabilFilter,
+    statusFilter,
+    entrySortField,
+    entrySortDirection,
+  ]);
 
   // Filtragem e Ordenação Crescente de Saídas por Data de Pagamento / Previsão
   const filteredExpenses = useMemo(() => {
@@ -379,22 +484,71 @@ export const Financial: React.FC = () => {
         return matchYear && matchComp && matchBanco && matchConta && matchStatus;
       })
       .sort((a, b) => {
-        // Ordenação prioritária por Data de Pagamento / Previsão (crescente)
+        const dir = expenseSortDirection === 'asc' ? 1 : -1;
+        let cmp = 0;
+
+        switch (expenseSortField) {
+          case 'data_pagamento_previsao': {
+            const dA = a.data_pagamento_previsao || (expenseSortDirection === 'asc' ? '9999-99-99' : '0000-00-00');
+            const dB = b.data_pagamento_previsao || (expenseSortDirection === 'asc' ? '9999-99-99' : '0000-00-00');
+            cmp = dA.localeCompare(dB);
+            break;
+          }
+          case 'competencia': {
+            const compA = parseCompetencia(a.competencia || '');
+            const compB = parseCompetencia(b.competencia || '');
+            cmp = (compA.year * 100 + compA.month) - (compB.year * 100 + compB.month);
+            break;
+          }
+          case 'descricao_pagamento': {
+            cmp = (a.descricao_pagamento || '').localeCompare(b.descricao_pagamento || '', 'pt-BR');
+            break;
+          }
+          case 'conta_contabil': {
+            cmp = (a.conta_contabil || '').localeCompare(b.conta_contabil || '', 'pt-BR');
+            break;
+          }
+          case 'valor': {
+            cmp = Number(a.valor || 0) - Number(b.valor || 0);
+            break;
+          }
+          case 'status': {
+            cmp = (a.status || '').localeCompare(b.status || '', 'pt-BR');
+            break;
+          }
+          case 'banco': {
+            const bA = formatBanco(a.banco) || a.banco || '';
+            const bB = formatBanco(b.banco) || b.banco || '';
+            cmp = bA.localeCompare(bB, 'pt-BR');
+            break;
+          }
+        }
+
+        if (cmp !== 0) return cmp * dir;
+
+        // Desempate por data de pagamento, competência e descrição
         const dateA = a.data_pagamento_previsao || '9999-99-99';
         const dateB = b.data_pagamento_previsao || '9999-99-99';
         if (dateA !== dateB) return dateA.localeCompare(dateB);
 
-        // Desempate por competência (ano e mês)
         const compA = parseCompetencia(a.competencia || '');
         const compB = parseCompetencia(b.competencia || '');
         const keyA = compA.year * 100 + compA.month;
         const keyB = compB.year * 100 + compB.month;
         if (keyA !== keyB) return keyA - keyB;
 
-        // Desempate final por descrição do pagamento
         return (a.descricao_pagamento || '').localeCompare(b.descricao_pagamento || '');
       });
-  }, [expenses, selectedYear, selectedCompetencias, bancoFilter, contaContabilFilter, statusFilter]);
+  }, [
+    expenses,
+    selectedYear,
+    selectedCompetencias,
+    bancoFilter,
+    contaContabilFilter,
+    statusFilter,
+    expenseSortField,
+    expenseSortDirection,
+  ]);
 
   // Totais Calculados para os Cards de Resumo (Filtrados por cardMonth e cardYear)
   const currentMonthTotals = useMemo(() => {
@@ -613,12 +767,18 @@ export const Financial: React.FC = () => {
       .sort((a, b) => b.valor - a.valor)
       .slice(0, 5); // Top 5 categorias
 
-    // 3. Principais Clientes: Considera exclusivamente os valores RECEBIDOS de TODO o histórico (entries)
+    // Auxiliar: considera exclusivamente clientes cadastrados com status ATIVO
+    const isActiveClientEntry = (e: FinancialEntry) =>
+      Boolean(e.client_id && e.client && (e.client.status || '').trim().toUpperCase() === 'ATIVO');
+
+    const activeClientEntries = entries.filter((e) => isActiveClientEntry(e));
+
+    // 3. Principais Clientes: Considera exclusivamente os valores RECEBIDOS de clientes ATIVOS
     const clientesMap = new Map<string, { nome: string; total: number; titulos: number }>();
-    entries
+    activeClientEntries
       .filter((e) => e.status === 'RECEBIDO')
       .forEach((e) => {
-        const nome = e.client?.razao_social || e.cliente_nome_avulso;
+        const nome = e.client?.razao_social;
         if (!nome) return;
         const curr = clientesMap.get(nome) || { nome, total: 0, titulos: 0 };
         curr.total += Number(e.valor || 0);
@@ -633,21 +793,22 @@ export const Financial: React.FC = () => {
 
     const maxClienteTotal = Math.max(...principaisClientes.map((c) => c.total), 1);
 
-    // 4. Inadimplência e Top 5 Clientes Mais Inadimplentes
-    // Considera inadimplente quem possui competência anterior ao mês corrente em aberto
-    const pendentes = entries.filter((e) => isEntryOverdue(e));
+    // 4. Inadimplência e Top 5 Clientes Ativos Mais Inadimplentes
+    // Considera inadimplente quem possui competência anterior ao mês corrente em aberto (apenas clientes ATIVOS)
+    const pendentes = activeClientEntries.filter((e) => isEntryOverdue(e));
     const valorEmAtraso = pendentes.reduce((acc, curr) => acc + Number(curr.valor || 0), 0);
-    const totalGeralReceber = entries.reduce((acc, curr) => acc + Number(curr.valor || 0), 0);
+    const totalGeralReceber = activeClientEntries.reduce((acc, curr) => acc + Number(curr.valor || 0), 0);
     
-    // Taxa percentual de inadimplência sobre a carteira
+    // Taxa percentual de inadimplência sobre a carteira de clientes ativos
     const taxaInadimplencia = totalGeralReceber > 0 
       ? ((valorEmAtraso / totalGeralReceber) * 100) 
       : 0;
 
-    // Top 5 clientes mais inadimplentes
+    // Top 5 clientes ativos mais inadimplentes
     const inadimplentesMap = new Map<string, { nome: string; total: number; titulos: number }>();
     pendentes.forEach((e) => {
-      const nome = e.client?.razao_social || e.cliente_nome_avulso || 'Cliente Não Identificado';
+      const nome = e.client?.razao_social;
+      if (!nome) return;
       const curr = inadimplentesMap.get(nome) || { nome, total: 0, titulos: 0 };
       curr.total += Number(e.valor || 0);
       curr.titulos += 1;
@@ -1457,7 +1618,7 @@ export const Financial: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-gray-900">Principais Clientes</h3>
-                  <p className="text-[10px] text-gray-400">Total recebido no histórico completo</p>
+                  <p className="text-[10px] text-gray-400">Total recebido de clientes ativos no histórico</p>
                 </div>
               </div>
               <span className="text-[11px] font-bold text-emerald-700">
@@ -1520,7 +1681,7 @@ export const Financial: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-gray-900">Inadimplência</h3>
-                  <p className="text-[10px] text-gray-400">Top 5 clientes com títulos em aberto</p>
+                  <p className="text-[10px] text-gray-400">Top 5 clientes ativos com títulos em aberto</p>
                 </div>
               </div>
 
@@ -1586,7 +1747,7 @@ export const Financial: React.FC = () => {
                 <span>Top 5 mais inadimplentes</span>
               </span>
               <span className="text-[10px] text-gray-400">
-                Índice sobre carteira geral
+                Índice sobre carteira ativa
               </span>
             </div>
           </div>
@@ -1786,25 +1947,92 @@ export const Financial: React.FC = () => {
               </select>
             </div>
 
-            {/* Filtro Conta Contábil (para Saídas) */}
-            {activeTab === 'saidas' && (
-              <div className="flex items-center space-x-1.5">
-                <FolderTree className="w-3.5 h-3.5 text-gray-400" />
-                <span className="text-xs text-gray-500 font-medium">Conta Contábil:</span>
-                <select
-                  value={contaContabilFilter}
-                  onChange={(e) => setContaContabilFilter(e.target.value)}
-                  className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800 max-w-[200px] truncate focus:ring-1 focus:ring-[#C5A059]"
-                >
-                  <option value="Todas">Todas as contas</option>
-                  {availableExpenseContas.map((conta) => (
-                    <option key={conta} value={conta}>
-                      {conta}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
+            {/* Filtro Conta Contábil (para Entradas e Saídas) */}
+            <div className="flex items-center space-x-1.5">
+              <FolderTree className="w-3.5 h-3.5 text-gray-400" />
+              <span className="text-xs text-gray-500 font-medium">Conta Contábil:</span>
+              <select
+                value={activeTab === 'entradas' ? entryContaContabilFilter : contaContabilFilter}
+                onChange={(e) => {
+                  if (activeTab === 'entradas') {
+                    setEntryContaContabilFilter(e.target.value);
+                  } else {
+                    setContaContabilFilter(e.target.value);
+                  }
+                }}
+                className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800 max-w-[200px] truncate focus:ring-1 focus:ring-[#C5A059]"
+              >
+                <option value="Todas">Todas as contas</option>
+                {(activeTab === 'entradas' ? availableEntryContas : availableExpenseContas).map((conta) => (
+                  <option key={conta} value={conta}>
+                    {conta}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Opção de Classificação (Ordenação do Relatório) */}
+            <div className="flex items-center space-x-1.5">
+              <ArrowUpDown className="w-3.5 h-3.5 text-gray-400" />
+              <span className="text-xs text-gray-500 font-medium">Classificar:</span>
+              {activeTab === 'entradas' ? (
+                <>
+                  <select
+                    value={entrySortField}
+                    onChange={(e) => setEntrySortField(e.target.value as EntrySortField)}
+                    className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800 focus:ring-1 focus:ring-[#C5A059]"
+                  >
+                    <option value="competencia">Competência</option>
+                    <option value="cliente">Cliente</option>
+                    <option value="conta_contabil">Conta Contábil</option>
+                    <option value="valor">Valor</option>
+                    <option value="status">Status</option>
+                    <option value="data_recebimento">Data Recebimento</option>
+                    <option value="banco">Banco</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setEntrySortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    title={entrySortDirection === 'asc' ? 'Ordem crescente (clique para inverter)' : 'Ordem decrescente (clique para inverter)'}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:border-[#C5A059] bg-white hover:bg-amber-50 text-gray-600 hover:text-[#A67C2E] transition-colors cursor-pointer"
+                  >
+                    {entrySortDirection === 'asc' ? (
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <select
+                    value={expenseSortField}
+                    onChange={(e) => setExpenseSortField(e.target.value as ExpenseSortField)}
+                    className="text-xs border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-800 focus:ring-1 focus:ring-[#C5A059]"
+                  >
+                    <option value="data_pagamento_previsao">Data Pagamento</option>
+                    <option value="competencia">Competência</option>
+                    <option value="descricao_pagamento">Descrição</option>
+                    <option value="conta_contabil">Conta Contábil</option>
+                    <option value="valor">Valor</option>
+                    <option value="status">Status</option>
+                    <option value="banco">Banco</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setExpenseSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    title={expenseSortDirection === 'asc' ? 'Ordem crescente (clique para inverter)' : 'Ordem decrescente (clique para inverter)'}
+                    className="p-1.5 rounded-lg border border-gray-200 hover:border-[#C5A059] bg-white hover:bg-amber-50 text-gray-600 hover:text-[#A67C2E] transition-colors cursor-pointer"
+                  >
+                    {expenseSortDirection === 'asc' ? (
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
 
             {/* Filtro Status (para Saídas) */}
             {activeTab === 'saidas' && (
@@ -1840,6 +2068,7 @@ export const Financial: React.FC = () => {
                     compLabel,
                     bancoFilter !== 'Todos' ? bancoFilter : '',
                     clientFilter !== 'Todos' ? clientFilter : '',
+                    entryContaContabilFilter !== 'Todas' ? entryContaContabilFilter : '',
                     entryViewFilter !== 'TODOS' ? entryViewFilter : ''
                   ].filter(Boolean).join('_');
                   exportFinancialEntriesToExcel(filteredEntries, filterDesc);
@@ -2035,13 +2264,111 @@ export const Financial: React.FC = () => {
                       )}
                     </button>
                   </th>
-                  <th className="py-3 px-4 bg-stone-50">Competência</th>
-                  <th className="py-3 px-4 bg-stone-50">Cliente</th>
-                  <th className="py-3 px-4 bg-stone-50">Conta Contábil</th>
-                  <th className="py-3 px-4 bg-stone-50">Valor</th>
-                  <th className="py-3 px-4 text-center bg-stone-50">Status / Ação Rápida</th>
-                  <th className="py-3 px-4 bg-stone-50">Data Recebimento</th>
-                  <th className="py-3 px-4 bg-stone-50">Banco</th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('competencia')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Competência"
+                    >
+                      <span>Competência</span>
+                      {entrySortField === 'competencia' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('cliente')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Cliente"
+                    >
+                      <span>Cliente</span>
+                      {entrySortField === 'cliente' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('conta_contabil')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Conta Contábil"
+                    >
+                      <span>Conta Contábil</span>
+                      {entrySortField === 'conta_contabil' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('valor')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Valor"
+                    >
+                      <span>Valor</span>
+                      {entrySortField === 'valor' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 text-center bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('status')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Status"
+                    >
+                      <span>Status / Ação Rápida</span>
+                      {entrySortField === 'status' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('data_recebimento')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Data de Recebimento"
+                    >
+                      <span>Data Recebimento</span>
+                      {entrySortField === 'data_recebimento' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleEntrySort('banco')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Banco"
+                    >
+                      <span>Banco</span>
+                      {entrySortField === 'banco' ? (
+                        entrySortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
                   <th className="py-3 px-4 bg-stone-50">Obs.</th>
                   <th className="py-3 px-4 text-right bg-stone-50">Ações</th>
                 </tr>
@@ -2261,14 +2588,112 @@ export const Financial: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-16 z-20">
                 <tr className="bg-stone-50 border-b border-gray-200 text-[11px] font-semibold text-gray-600 uppercase tracking-wider shadow-xs">
-                  <th className="py-3 px-4 bg-stone-50">Data Pagamento / Previsão</th>
-                  <th className="py-3 px-4 bg-stone-50">Competência</th>
-                  <th className="py-3 px-4 bg-stone-50">Descrição do Pagamento</th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('data_pagamento_previsao')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Data de Pagamento / Previsão"
+                    >
+                      <span>Data Pagamento / Previsão</span>
+                      {expenseSortField === 'data_pagamento_previsao' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('competencia')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Competência"
+                    >
+                      <span>Competência</span>
+                      {expenseSortField === 'competencia' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('descricao_pagamento')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Descrição"
+                    >
+                      <span>Descrição do Pagamento</span>
+                      {expenseSortField === 'descricao_pagamento' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
                   <th className="py-3 px-4 bg-stone-50">OBS.</th>
-                  <th className="py-3 px-4 bg-stone-50">Conta Contábil</th>
-                  <th className="py-3 px-4 bg-stone-50">Valor</th>
-                  <th className="py-3 px-4 text-center bg-stone-50">Status / Ação Rápida</th>
-                  <th className="py-3 px-4 bg-stone-50">Banco</th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('conta_contabil')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Conta Contábil"
+                    >
+                      <span>Conta Contábil</span>
+                      {expenseSortField === 'conta_contabil' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('valor')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Valor"
+                    >
+                      <span>Valor</span>
+                      {expenseSortField === 'valor' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 text-center bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('status')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Status"
+                    >
+                      <span>Status / Ação Rápida</span>
+                      {expenseSortField === 'status' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 bg-stone-50">
+                    <button
+                      type="button"
+                      onClick={() => handleExpenseSort('banco')}
+                      className="inline-flex items-center space-x-1 font-semibold text-gray-600 hover:text-[#C5A059] transition-colors cursor-pointer group uppercase"
+                      title="Classificar por Banco"
+                    >
+                      <span>Banco</span>
+                      {expenseSortField === 'banco' ? (
+                        expenseSortDirection === 'asc' ? <ArrowUp className="w-3 h-3 text-[#C5A059]" /> : <ArrowDown className="w-3 h-3 text-[#C5A059]" />
+                      ) : (
+                        <ArrowUpDown className="w-3 h-3 text-gray-300 group-hover:text-gray-400" />
+                      )}
+                    </button>
+                  </th>
                   <th className="py-3 px-4 text-right bg-stone-50">Ações</th>
                 </tr>
               </thead>
