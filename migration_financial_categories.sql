@@ -36,7 +36,6 @@ VALUES
     ('Honorários', 'entrada'),
     ('13º Honorários', 'entrada'),
     ('Aberturas de empresa', 'entrada'),
-    ('Encerramento de empresa', 'entrada'),
     ('Alterações Contratuais', 'entrada'),
     ('Certificado Digital', 'entrada'),
     ('Demais receitas', 'entrada'),

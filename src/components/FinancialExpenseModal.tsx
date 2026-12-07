@@ -34,7 +34,7 @@ export const FinancialExpenseModal: React.FC<FinancialExpenseModalProps> = ({
 
   // Pega a primeira conta padrão em ordem alfabética
   const defaultConta =
-    EXPENSE_CATEGORIES_DATA[0]?.contas[0] || 'Aluguel';
+    EXPENSE_CATEGORIES_DATA[0]?.contas[0] || 'Aluguéis e Condomínios';
 
   const [formData, setFormData] = useState({
     data_pagamento_previsao:

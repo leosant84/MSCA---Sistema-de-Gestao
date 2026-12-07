@@ -1,5 +1,5 @@
-// Categorias e subcontas contábeis de Saídas (Despesas) baseadas na operação e planilhas contábeis
-// Estruturadas por Macro-Categorias com suas respectivas subopções em ordem alfabética
+// Categorias e subcontas contábeis de Saídas (Despesas) baseadas no Plano de Contas oficial do escritório
+// Estruturadas nos 9 grupos contábeis com suas respectivas subcontas em ordem alfabética
 
 export interface ExpenseCategoryGroup {
   grupo: string;
@@ -8,81 +8,94 @@ export interface ExpenseCategoryGroup {
 
 export const EXPENSE_CATEGORIES_DATA: ExpenseCategoryGroup[] = [
   {
-    grupo: 'DESPESAS ADMINISTRATIVAS & OPERACIONAIS',
+    grupo: 'DESPESAS COM PESSOAL',
     contas: [
-      'Aluguel',
-      'Assinaturas & Softwares',
-      'Cartório & Certidões',
-      'Condomínio / IPTU',
-      'Consultorias & Honorários Terceiros',
-      'Correios & Encomendas',
-      'Energia Elétrica',
-      'Gás',
-      'Internet & Telefonia',
-      'Limpeza & Conservação',
-      'Manutenção & Reformas',
-      'Material de Escritório',
-      'Móveis & Equipamentos',
-      'Segurança & Monitoramento',
-    ],
-  },
-  {
-    grupo: 'DESPESAS COM PESSOAL & BENEFÍCIOS',
-    contas: [
+      'Salários',
+      'Vale Refeição',
+      'Vale Transporte',
       '13º Salário',
-      'Adiantamento Salarial',
-      'Benefícios / VT / VR',
-      'FGTS',
       'Férias',
-      'Fretado / Transporte',
-      'INSS Patronal / Folha',
-      'Pró-labore',
-      'Salários / Folha de Pagamento',
+      'Comissões',
+      'Rescisão / Indenização',
+      'DARF Previdenciário - INSS',
+      'Guia de FGTS',
+      'Cursos e Treinamentos',
+      'Bônus',
     ],
   },
   {
-    grupo: 'IMPOSTOS & CONTRIBUIÇÕES',
+    grupo: 'DESPESAS ADMINISTRATIVAS',
     contas: [
-      'DAS - Simples Nacional',
-      'Demais Tributos Federais',
-      'Impostos Municipais (ISS)',
-      'Taxas de Licença & Fiscalização',
-      'Tributos Estaduais (ICMS)',
+      'Aluguéis e Condomínios',
+      'Água e Esgoto',
+      'Energia Elétrica',
+      'Telefonia e Internet',
+      'Correios e Malotes',
+      'Material Auxiliar e de Consumo',
+      'Material de Escritório',
+      'Serviços de Terceiros',
+      'Sistemas',
+      'Frete / Motoboy',
+      'Lanches e Refeições',
+      'Legais e Cartoriais',
+      'Manutenção e Conservação',
+      'Transporte - Uber / Passagem / Estac.',
+      'Associação de Classe',
     ],
   },
   {
-    grupo: 'DESPESAS FINANCEIRAS & BANCÁRIAS',
+    grupo: 'DESPESAS COMERCIAIS',
     contas: [
-      'Empréstimos / Financiamentos',
-      'Juros & Multas',
-      'Parcelamento Cartão de Crédito',
-      'Tarifas & Taxas Bancárias',
+      'Brindes / Presentes',
+      'Marketing',
     ],
   },
   {
-    grupo: 'INVESTIMENTOS & FUTURO',
+    grupo: 'DESPESAS TRIBUTÁRIAS',
     contas: [
-      'Aplicações & Investimentos',
-      'Cursos & Capacitações',
-      'Marketing & Publicidade',
-      'Previdência Privada',
-      'Reserva de Emergência',
+      'Guia DAS - Simples Nacional',
+      'Guia de ISS',
+      'Taxas e Contribuições',
     ],
   },
   {
-    grupo: 'OUTRAS DESPESAS',
+    grupo: 'DESPESAS FINANCEIRAS',
     contas: [
-      'Combustível & Estacionamento',
-      'Despesas com Viagens',
-      'Despesas Diversas / Eventuais',
-      'Doações & Patrocínios',
-      'Reembolsos a Sócios / Terceiros',
+      'Despesas Bancárias Diversas',
+      'Erros e Multas',
+      'Juros Passivos',
+    ],
+  },
+  {
+    grupo: 'INVESTIMENTOS',
+    contas: [
+      'CDB DI',
+      'Imobilizado - Equipamentos',
+      'Imobilizado - Móveis e Utensílios',
+    ],
+  },
+  {
+    grupo: 'FINANCIAMENTOS',
+    contas: [
+      'Empréstimos e Financiamentos',
+    ],
+  },
+  {
+    grupo: 'DISTRIBUIÇÃO AOS SÓCIOS',
+    contas: [
+      'Retirada de Dividendos',
+    ],
+  },
+  {
+    grupo: 'MOVIMENTAÇÕES ENTRE CONTAS',
+    contas: [
+      'Transferências entre Contas',
     ],
   },
 ].map((g) => ({
   grupo: g.grupo,
   contas: [...g.contas].sort((a, b) => a.localeCompare(b, 'pt-BR')),
-})).sort((a, b) => a.grupo.localeCompare(b.grupo, 'pt-BR'));
+}));
 
 // Formas de Pagamento permitidas no controle de saídas
 export const EXPENSE_PAYMENT_METHODS = [

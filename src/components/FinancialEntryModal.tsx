@@ -76,12 +76,11 @@ export const FinancialEntryModal: React.FC<FinancialEntryModalProps> = ({
         { id: '1', nome: 'Honorários', tipo: 'entrada' },
         { id: '2', nome: '13º Honorários', tipo: 'entrada' },
         { id: '3', nome: 'Aberturas de empresa', tipo: 'entrada' },
-        { id: '4', nome: 'Encerramento de empresa', tipo: 'entrada' },
-        { id: '5', nome: 'Alterações Contratuais', tipo: 'entrada' },
-        { id: '6', nome: 'Certificado Digital', tipo: 'entrada' },
-        { id: '7', nome: 'Demais receitas', tipo: 'entrada' },
-        { id: '8', nome: 'Devoluções', tipo: 'entrada' },
-        { id: '9', nome: 'Empréstimos', tipo: 'entrada' },
+        { id: '4', nome: 'Alterações Contratuais', tipo: 'entrada' },
+        { id: '5', nome: 'Certificado Digital', tipo: 'entrada' },
+        { id: '6', nome: 'Demais receitas', tipo: 'entrada' },
+        { id: '7', nome: 'Devoluções', tipo: 'entrada' },
+        { id: '8', nome: 'Empréstimos', tipo: 'entrada' },
       ];
       loadedCategories = fallbackCats.sort((a, b) =>
         a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' })
