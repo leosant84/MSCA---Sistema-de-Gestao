@@ -20,7 +20,13 @@ import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { apuracaoValidationService, buildValidationKey } from '../services/apuracaoValidationService';
 import { notificationService } from '../services/notificationService';
-import { FISCAL_OBLIGATIONS, type FiscalRegimeType } from '../constants/fiscalObligations';
+import {
+  FISCAL_OBLIGATIONS,
+  isApuracaoConcluida,
+  isApuracaoNA,
+  normalizeApuracaoStatusInput,
+  type FiscalRegimeType,
+} from '../constants/fiscalObligations';
 import type { Client, ClientApuracaoValidation } from '../types';
 
 interface ApuracaoDrilldownModalProps {
@@ -106,7 +112,7 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
               inputValues[`${c.id}::IMPORTAR DOMINIO`] || '';
       }
     }
-    const isOk = (val || '').trim().toUpperCase() === 'OK';
+    const isOk = isApuracaoConcluida(val);
     if (!isOk) return false;
 
     const k = buildValidationKey(c.id, competencia);
@@ -172,12 +178,12 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
   // Clientes com pendência apontada
   const clientsWithReview = applicableClients.filter(checkClientNeedsReview);
 
-  // Clientes com apuração realizada (OK)
+  // Clientes com apuração realizada (OK ou N/A)
   const clientsApurados = applicableClients.filter((c) => {
     const key = `${c.id}::${obrigacaoName}::${competencia}`;
     const keyLegacy = `${c.id}::${obrigacaoName}`;
     const val = inputValues[key] !== undefined ? inputValues[key] : (inputValues[keyLegacy] || '');
-    return (val || '').trim().toUpperCase() === 'OK';
+    return isApuracaoConcluida(val);
   });
 
   // Função utilitária para normalizar strings (remover acentos e minúsculas)
@@ -204,7 +210,7 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
         const key = `${c.id}::${obrigacaoName}::${competencia}`;
         const keyLegacy = `${c.id}::${obrigacaoName}`;
         const val = inputValues[key] !== undefined ? inputValues[key] : (inputValues[keyLegacy] || '');
-        if ((val || '').trim().toUpperCase() !== 'OK') {
+        if (!isApuracaoConcluida(val)) {
           return false;
         }
       }
@@ -258,8 +264,8 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
         case 'status': {
           const keyA = `${a.id}::${obrigacaoName}::${competencia}`;
           const keyB = `${b.id}::${obrigacaoName}::${competencia}`;
-          const isOkA = (inputValues[keyA] || '').trim().toUpperCase() === 'OK';
-          const isOkB = (inputValues[keyB] || '').trim().toUpperCase() === 'OK';
+          const isOkA = isApuracaoConcluida(inputValues[keyA]);
+          const isOkB = isApuracaoConcluida(inputValues[keyB]);
           comparison = (isOkA === isOkB ? 0 : isOkA ? -1 : 1);
           break;
         }
@@ -296,30 +302,20 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
     const key = `${c.id}::${obrigacaoName}::${competencia}`;
     const keyLegacy = `${c.id}::${obrigacaoName}`;
     const val = inputValues[key] !== undefined ? inputValues[key] : (inputValues[keyLegacy] || '');
-    return (val || '').trim().toUpperCase() === 'OK';
+    return isApuracaoConcluida(val);
   }).length;
   const percent = total > 0 ? Math.round((okCount / total) * 100) : 0;
-
-  const normalizeStatusInput = (raw: string): string => {
-    const trimmed = raw.trim().toUpperCase();
-    if (!trimmed) return '';
-    // Aceita variações comuns de confirmação (OK, O, SIM, S, X, V, 1)
-    if (['OK', 'O', 'SIM', 'S', 'X', 'V', '1'].includes(trimmed)) {
-      return 'OK';
-    }
-    return raw.trim();
-  };
 
   const handleInputChange = (client: Client, rawValue: string) => {
     const trimmed = rawValue.trim().toUpperCase();
     const key = `${client.id}::${obrigacaoName}::${competencia}`;
-    if (trimmed === 'OK') {
+    if (trimmed === 'OK' || trimmed === 'N/A') {
       setLocalInputBuffer((prev) => {
         const next = { ...prev };
         delete next[key];
         return next;
       });
-      onStatusChange(client, obrigacaoName, 'OK');
+      onStatusChange(client, obrigacaoName, trimmed);
     } else {
       // Atualiza localmente no buffer sem disparar salvamento precoce como OBS
       setLocalInputBuffer((prev) => ({ ...prev, [key]: rawValue }));
@@ -333,7 +329,7 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
       delete next[key];
       return next;
     });
-    const finalValue = normalizeStatusInput(rawValue);
+    const finalValue = normalizeApuracaoStatusInput(rawValue);
     onStatusChange(client, obrigacaoName, finalValue);
   };
 
@@ -344,13 +340,13 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
       const key = `${c.id}::${obrigacaoName}::${competencia}`;
       const keyLegacy = `${c.id}::${obrigacaoName}`;
       const currentVal = inputValues[key] !== undefined ? inputValues[key] : (inputValues[keyLegacy] || '');
-      return (currentVal || '').trim().toUpperCase() !== 'OK';
+      return !isApuracaoConcluida(currentVal);
     });
 
     for (const c of toUpdate) {
       await onStatusChange(c, obrigacaoName, 'OK');
     }
-    toast(`Todos os ${filteredClients.length} clientes visíveis marcados como OK!`, 'success');
+    toast(`Todos os ${filteredClients.length} clientes visíveis concluídos!`, 'success');
     onRefreshData?.();
   };
 
@@ -365,11 +361,11 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
     const clientObligations =
       FISCAL_OBLIGATIONS[effectiveRegime] || [obrigacaoName];
 
-    // Se o cliente ainda não estiver como OK na apuração, também marcamos como OK no banco
+    // Se o cliente ainda não estiver como OK ou N/A na apuração, marcamos como OK no banco
     const key = `${client.id}::${obrigacaoName}::${competencia}`;
     const keyLegacy = `${client.id}::${obrigacaoName}`;
     const currentVal = inputValues[key] !== undefined ? inputValues[key] : (inputValues[keyLegacy] || '');
-    if ((currentVal || '').trim().toUpperCase() !== 'OK') {
+    if (!isApuracaoConcluida(currentVal)) {
       await onStatusChange(client, obrigacaoName, 'OK');
     }
 
@@ -459,18 +455,18 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
     }
   };
 
-  // ADM: Aprovar todos os clientes visíveis que já foram apurados (com status OK)
+  // ADM: Aprovar todos os clientes visíveis que já foram apurados (com status OK ou N/A)
   const handleApproveAllVisibleOk = async () => {
     if (!isAdmin) return;
     const okClients = filteredClients.filter((c) => {
       const key = `${c.id}::${obrigacaoName}::${competencia}`;
       const keyLegacy = `${c.id}::${obrigacaoName}`;
       const val = inputValues[key] !== undefined ? inputValues[key] : (inputValues[keyLegacy] || '');
-      return (val || '').trim().toUpperCase() === 'OK';
+      return isApuracaoConcluida(val);
     });
 
     if (okClients.length === 0) {
-      toast('Nenhum cliente com apuração realizada (OK) para aprovar.', 'info');
+      toast('Nenhum cliente com apuração realizada (OK ou N/A) para aprovar.', 'info');
       return;
     }
 
@@ -786,7 +782,9 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
                     }
                   }
                   const displayVal = localInputBuffer[key] !== undefined ? localInputBuffer[key] : val;
-                  const isOk = (displayVal || '').trim().toUpperCase() === 'OK';
+                  const isExactOk = (displayVal || '').trim().toUpperCase() === 'OK';
+                  const isNA = isApuracaoNA(displayVal);
+                  const isOk = isExactOk || isNA;
                   const isReviewFlagged = checkClientNeedsReview(client);
                   const isClientVal = checkClientValidated(client);
                   const isClientEnviado = checkClientEnviado(client);
@@ -887,10 +885,10 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
                         )}
                       </td>
 
-                      {/* Status da Apuração: Campo editável com OK ou vazio (Pendente) + botão rápido */}
+                      {/* Status da Apuração: Campo editável com OK, N/A ou vazio (Pendente) + botões rápidos */}
                       <td className="py-1 px-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end space-x-1.5">
-                          {/* Campo de input de texto para preencher "OK" ou deixar vazio */}
+                          {/* Campo de input de texto para preencher "OK", "N/A" ou deixar vazio */}
                           <div className="relative">
                             <input
                               type="text"
@@ -906,11 +904,13 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
                               className={`w-14 px-2 py-0.5 text-center text-xs font-mono font-bold rounded border uppercase transition-colors focus:outline-none focus:ring-1 ${
                                 isRowGray
                                   ? 'bg-stone-50 border-stone-300 text-stone-600 focus:ring-stone-400'
-                                  : isOk
+                                  : isNA
+                                  ? 'bg-teal-50 border-teal-400 text-teal-800 focus:ring-teal-500'
+                                  : isExactOk
                                   ? 'bg-emerald-50 border-emerald-400 text-emerald-800 focus:ring-emerald-500'
                                   : 'bg-white border-stone-300 text-stone-700 placeholder-stone-300 focus:border-[#C5A059] focus:ring-[#C5A059]'
                               }`}
-                              title='Digite "OK" para apurado ou deixe vazio para pendente'
+                              title='Digite "OK", "N/A" para concluído/validado ou deixe vazio para pendente'
                             />
                           </div>
 
@@ -918,7 +918,7 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              const next = isOk ? '' : 'OK';
+                              const next = isExactOk ? '' : 'OK';
                               onStatusChange(client, obrigacaoName, next);
                               if (next === 'OK') {
                                 toast(`${client.razao_social}: Marcado como OK`, 'success');
@@ -928,26 +928,55 @@ export const ApuracaoDrilldownModal: React.FC<ApuracaoDrilldownModalProps> = ({
                             }}
                             className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer border ${
                               isRowGray
-                                ? isOk
+                                ? isExactOk
                                   ? 'bg-stone-500 hover:bg-stone-600 text-white border-stone-500'
                                   : 'bg-stone-50 hover:bg-stone-100 text-stone-500 hover:text-stone-700 border-stone-200'
-                                : isOk
+                                : isExactOk
                                 ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
                                 : 'bg-stone-50 hover:bg-amber-50 text-stone-500 hover:text-stone-800 border-stone-200'
                             }`}
                             title="Clique para alternar rápido entre OK e Pendente"
                           >
-                            {isOk ? (
+                            {isExactOk ? (
                               <>
                                 <Check className="w-3 h-3" />
                                 <span>OK</span>
                               </>
+                            ) : isNA ? (
+                              <span>OK</span>
                             ) : (
                               <>
                                 <Clock className="w-3 h-3 text-stone-400" />
                                 <span>PENDENTE</span>
                               </>
                             )}
+                          </button>
+
+                          {/* Botão de 1 clique para marcar/desmarcar como N/A */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = isNA ? '' : 'N/A';
+                              onStatusChange(client, obrigacaoName, next);
+                              if (next === 'N/A') {
+                                toast(`${client.razao_social}: Marcado como N/A`, 'success');
+                              } else {
+                                toast(`${client.razao_social}: Marcado como Pendente`, 'info');
+                              }
+                            }}
+                            className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer border ${
+                              isRowGray
+                                ? isNA
+                                  ? 'bg-stone-500 hover:bg-stone-600 text-white border-stone-500'
+                                  : 'bg-stone-50 hover:bg-stone-100 text-stone-500 hover:text-stone-700 border-stone-200'
+                                : isNA
+                                ? 'bg-teal-600 hover:bg-teal-700 text-white border-teal-600'
+                                : 'bg-stone-50 hover:bg-teal-50 text-stone-500 hover:text-teal-800 border-stone-200'
+                            }`}
+                            title="Marcar ou desmarcar como N/A (Não se aplica — considerado validado)"
+                          >
+                            {isNA && <Check className="w-3 h-3" />}
+                            <span>N/A</span>
                           </button>
                         </div>
                       </td>

@@ -147,3 +147,35 @@ export const ADM_DELIVERABLE_OBLIGATIONS: Record<FiscalRegimeType, string[]> = {
     'RECIBO CESTA BÁSICA',
   ],
 };
+
+/**
+ * Verifica se o valor preenchido na apuração indica "N/A" (Não se Aplica).
+ */
+export const isApuracaoNA = (val?: string | null): boolean => {
+  const norm = (val || '').trim().toUpperCase();
+  return norm === 'N/A' || norm === 'NA' || norm === 'N.A' || norm === 'N.A.';
+};
+
+/**
+ * Verifica se o valor preenchido na apuração está concluído/validado ("OK" ou "N/A").
+ */
+export const isApuracaoConcluida = (val?: string | null): boolean => {
+  const norm = (val || '').trim().toUpperCase();
+  return norm === 'OK' || isApuracaoNA(norm);
+};
+
+/**
+ * Normaliza a entrada digitada no campo de status da apuração.
+ * Aceita variações comuns para "OK" e "N/A".
+ */
+export const normalizeApuracaoStatusInput = (raw: string): string => {
+  const trimmed = (raw || '').trim().toUpperCase();
+  if (!trimmed) return '';
+  if (['OK', 'O', 'SIM', 'S', 'X', 'V', '1'].includes(trimmed)) {
+    return 'OK';
+  }
+  if (isApuracaoNA(trimmed)) {
+    return 'N/A';
+  }
+  return raw.trim();
+};

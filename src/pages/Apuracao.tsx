@@ -26,6 +26,7 @@ import {
   FISCAL_REGIME_OPTIONS,
   FOLHA_PAGAMENTO_OBLIGATIONS,
   hasClientFolha,
+  isApuracaoConcluida,
 } from '../constants/fiscalObligations';
 import { APURACAO_CLIENT_IDS } from '../constants/apuracaoScope';
 import { ApuracaoDrilldownModal } from '../components/ApuracaoDrilldownModal';
@@ -215,7 +216,7 @@ export const Apuracao: React.FC = () => {
         if (obNorm === 'PRO-LAB. / FOPAG' || obNorm === 'GUIA INSS') {
           if (r.regime !== 'Folha de Pagamento') {
             const unifiedKey = `${r.client_id}::PRO LAB / INSS::${r.competencia}`;
-            if (!map[unifiedKey] || (r.valor || '').trim().toUpperCase() === 'OK') {
+            if (!map[unifiedKey] || isApuracaoConcluida(r.valor)) {
               map[unifiedKey] = r.valor || '';
             }
           }
@@ -559,7 +560,7 @@ export const Apuracao: React.FC = () => {
       });
 
       try {
-        const isOk = newValue.trim().toUpperCase() === 'OK';
+        const isOk = isApuracaoConcluida(newValue);
         const status = isOk ? 'OK' : newValue.trim() ? 'OBS' : 'PENDENTE';
 
         const payload = {
@@ -610,12 +611,12 @@ export const Apuracao: React.FC = () => {
             clientEnabledObligations = Array.from(new Set([...clientEnabledObligations, ...folhaObs]));
           }
 
-          // Verificar se todas as obrigações habilitadas estão OK (considerando a nova)
+          // Verificar se todas as obrigações habilitadas estão OK ou N/A (considerando a nova)
           const isAllOk = clientEnabledObligations.every((ob) => {
             if (ob === obrigacao) return true;
             const obKey = `${client.id}::${ob}::${competencia}`;
             const val = inputValues[obKey] || '';
-            return val.trim().toUpperCase() === 'OK';
+            return isApuracaoConcluida(val);
           });
 
           if (isAllOk) {
@@ -673,7 +674,7 @@ export const Apuracao: React.FC = () => {
       });
 
       try {
-        const isOk = newValue.trim().toUpperCase() === 'OK';
+        const isOk = isApuracaoConcluida(newValue);
         const status = isOk ? 'OK' : newValue.trim() ? 'OBS' : 'PENDENTE';
 
         if (isOk) {
@@ -691,14 +692,14 @@ export const Apuracao: React.FC = () => {
             clientEnabledObligations = Array.from(new Set([...clientEnabledObligations, ...folhaObs]));
           }
 
-          // Verificar se todas as obrigações habilitadas estão OK (considerando a nova)
+          // Verificar se todas as obrigações habilitadas estão OK ou N/A (considerando a nova)
           const isAllOk =
             clientEnabledObligations.length > 0 &&
             clientEnabledObligations.every((ob) => {
               if (ob === obrigacao) return true;
               const obKey = `${client.id}::${ob}::${comp}`;
               const val = inputValues[obKey] || '';
-              return val.trim().toUpperCase() === 'OK';
+              return isApuracaoConcluida(val);
             });
 
           if (isAllOk) {
@@ -809,7 +810,7 @@ export const Apuracao: React.FC = () => {
           val = inputValues[`${currentFilteredClient.id}::IMPORTAR / REINF::${comp}`] || inputValues[`${currentFilteredClient.id}::IMPORTAR DOMINIO::${comp}`];
         }
       }
-      if ((val || '').trim().toUpperCase() !== 'OK') {
+      if (!isApuracaoConcluida(val)) {
         pending.push(ob);
       }
     });
@@ -819,7 +820,7 @@ export const Apuracao: React.FC = () => {
       const folhaObs = FOLHA_PAGAMENTO_OBLIGATIONS.filter((ob) => isObligationEnabled(currentFilteredClient, ob));
       folhaObs.forEach((ob) => {
         const val = inputValues[`${currentFilteredClient.id}::${ob}::${comp}`];
-        if ((val || '').trim().toUpperCase() !== 'OK') {
+        if (!isApuracaoConcluida(val)) {
           pending.push(`${ob} (Folha)`);
         }
       });
@@ -848,8 +849,8 @@ export const Apuracao: React.FC = () => {
           }
         }
 
-        // Reflete estritamente o status real gravado no sistema
-        if (val !== undefined && (val || '').trim().toUpperCase() === 'OK') {
+        // Reflete estritamente o status real gravado no sistema (OK ou N/A)
+        if (val !== undefined && isApuracaoConcluida(val)) {
           okCount++;
         }
       });
@@ -867,11 +868,11 @@ export const Apuracao: React.FC = () => {
   const isMonthValidated = useCallback(
     (competencia: string, obrigacao?: string) => {
       const isClientVal = (c: Client) => {
-        // Se checando uma obrigação específica, ela DEVE estar apurada (OK)
+        // Se checando uma obrigação específica, ela DEVE estar apurada (OK ou N/A)
         if (obrigacao) {
           const obKey = `${c.id}::${obrigacao}::${competencia}`;
           const val = inputValues[obKey];
-          if ((val || '').trim().toUpperCase() !== 'OK') return false;
+          if (!isApuracaoConcluida(val)) return false;
         }
 
         const k = buildValidationKey(c.id, competencia);
@@ -1018,7 +1019,7 @@ export const Apuracao: React.FC = () => {
             val = inputValues[`${client.id}::IMPORTAR / REINF::${currentMonthCompetencia}`] || inputValues[`${client.id}::IMPORTAR DOMINIO::${currentMonthCompetencia}`];
           }
         }
-        if (val !== undefined && (val || '').trim().toUpperCase() === 'OK') {
+        if (val !== undefined && isApuracaoConcluida(val)) {
           okCount++;
         }
       });
@@ -1091,7 +1092,7 @@ export const Apuracao: React.FC = () => {
             val = inputValues[`${client.id}::IMPORTAR / REINF::${currentMonthCompetencia}`] || inputValues[`${client.id}::IMPORTAR DOMINIO::${currentMonthCompetencia}`];
           }
         }
-        if (val !== undefined && (val || '').trim().toUpperCase() === 'OK') {
+        if (val !== undefined && isApuracaoConcluida(val)) {
           okItems++;
           regimeOk++;
         }
@@ -1105,7 +1106,7 @@ export const Apuracao: React.FC = () => {
           folhaTotal++;
           const key = `${client.id}::${ob}::${currentMonthCompetencia}`;
           const val = inputValues[key];
-          if (val !== undefined && (val || '').trim().toUpperCase() === 'OK') {
+          if (val !== undefined && isApuracaoConcluida(val)) {
             okItems++;
             folhaOk++;
           }
@@ -1163,7 +1164,7 @@ export const Apuracao: React.FC = () => {
           }
         }
 
-        const isOk = (val || '').trim().toUpperCase() === 'OK';
+        const isOk = isApuracaoConcluida(val);
 
         // Somente pode ser considerado validado se a apuração estiver ativa (OK) e homologada pelo ADM
         if (isOk && valRec) {
